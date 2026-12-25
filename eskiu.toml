@@ -1,10 +1,10 @@
 [package]
 name = "tflite"
-version = "0.1.4"
+version = "0.1.5"
 main = "examples/classify.esk"
 
 [deps]
-gpu = { git = "https://github.com/eskiu-packages/gpu", rev = "v0.8.0" }
+gpu = { git = "https://github.com/eskiu-packages/gpu", rev = "v0.8.1" }
 
 # TensorFlow's own tensorflowlite_c target, from the Unity package of
 # asus4/tf-lite-unity-sample (Apache-2.0), fetched by eskiuc build / run / test / fetch.

@@ -91,7 +91,7 @@ buffer can go at once.
 In an Eskiu package (Eskiu 0.15.1 or newer, for gpu 0.7.1), on macOS and Linux:
 
 ```bash
-eskiuc add tflite --git https://github.com/eskiu-packages/tflite --rev v0.1.4
+eskiuc add tflite --git https://github.com/eskiu-packages/tflite --rev v0.1.5
 eskiuc build
 ```
 
