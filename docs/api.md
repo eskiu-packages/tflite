@@ -325,7 +325,8 @@ Result<int, string> TfliteInterpreter_resize_input(*TfliteInterpreter self, int 
 
 Resizes input i to shape (rank dimensions), which must keep the model's fixed
 dimensions (only the -1 ones of its signature can change), and reallocates the
-tensors. Every input's and output's data pointer may change.
+tensors. Every input's and output's data pointer may change; after a failure to
+allocate they are null, until a resize that works.
 
 ### TfliteInterpreter_set_input
 

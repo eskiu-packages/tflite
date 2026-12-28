@@ -56,6 +56,12 @@ void _tflite_refresh(*TfliteInterpreter self, bool inputs, bool outputs) {
     }
 }
 
+// The tensors moved and there is no reading them again: their data is null.
+void _tflite_forget(*TfliteInterpreter self) {
+    for (i in 0..self.inputs.size) self.inputs.data[i].data = null;
+    for (i in 0..self.outputs.size) self.outputs.data[i].data = null;
+}
+
 // An interpreter for the model with options, or null with the reason in the log.
 *TfLiteInterpreter _tflite_create(*TfLiteModel m, *TfliteOptions o, *TfLiteDelegate d) {
     *TfLiteInterpreterOptions io = TfLiteInterpreterOptionsCreate();
@@ -232,7 +238,8 @@ string _tflite_check_shape(*TfliteTensor t, *int shape, int rank) {
 
 // Resizes input i to shape (rank dimensions), which must keep the model's fixed
 // dimensions (only the -1 ones of its signature can change), and reallocates the
-// tensors. Every input's and output's data pointer may change.
+// tensors. Every input's and output's data pointer may change; after a failure to
+// allocate they are null, until a resize that works.
 Result<int, string> TfliteInterpreter_resize_input(*TfliteInterpreter self, int i, *int shape, int rank) {
     if (self.handle == null || i < 0 || i >= self.inputs.size) return Err<int, string>(_tflite_bad_index(self, i));
     *TfliteTensor t = &self.inputs.data[i];
@@ -243,7 +250,10 @@ Result<int, string> TfliteInterpreter_resize_input(*TfliteInterpreter self, int 
     *int dims = shape;
     if (dims == null) dims = &one;
     if ((int)TfLiteInterpreterResizeInputTensor(self.handle, i, dims, rank) != 0) return Err<int, string>(_tflite_fail("tflite: cannot resize the input"));
-    if ((int)TfLiteInterpreterAllocateTensors(self.handle) != 0) return Err<int, string>(_tflite_fail("tflite: cannot allocate tensors"));
+    if ((int)TfLiteInterpreterAllocateTensors(self.handle) != 0) {
+        _tflite_forget(self);
+        return Err<int, string>(_tflite_fail("tflite: cannot allocate tensors"));
+    }
     _tflite_refresh(self, true, true);
     return Ok<int, string>(0);
 }
@@ -353,7 +363,11 @@ Result<int, string> TfliteInterpreter_set_float(*TfliteInterpreter self, int i, 
 Result<int, string> TfliteInterpreter_invoke(*TfliteInterpreter self) {
     if (self.handle == null) return Err<int, string>(_tflite_fail("tflite: the interpreter is released"));
     String_clear(&_tflite_log);
-    if ((int)TfLiteInterpreterInvoke(self.handle) != 0) return Err<int, string>(_tflite_fail("tflite: invoke failed"));
+    if ((int)TfLiteInterpreterInvoke(self.handle) != 0) {
+        // a tensor sized while running may have moved before the failure
+        _tflite_refresh(self, false, true);
+        return Err<int, string>(_tflite_fail("tflite: invoke failed"));
+    }
     _tflite_refresh(self, false, true);
     return Ok<int, string>(0);
 }
