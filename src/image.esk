@@ -229,10 +229,10 @@ Result<int, string> tflite_image_into(*uint8 rgba, int w, int h, *TfliteImageFor
     if (rgba == null || f == null || t == null || t.data == null) return Err<int, string>("tflite_image_into: null argument");
     int type = t.type;
     if (type != TFLITE_FLOAT32 && type != TFLITE_FLOAT16 && type != TFLITE_INT8 && type != TFLITE_UINT8) {
-        String_clear(&_tflite_err);
-        String_appendf(&_tflite_err, "tflite_image_into: tensor '%s' is %s, not float32, float16, int8 or uint8",
+        *String err = _tflite_err();
+        String_appendf(err, "tflite_image_into: tensor '%s' is %s, not float32, float16, int8 or uint8",
             (string)t.name.data, tflite_type_name(type));
-        return Err<int, string>(_tflite_err.data);
+        return Err<int, string>(err.data);
     }
     int[4] dims;
     _tflite_image_dims(f, w, h, &dims[0]);
@@ -241,11 +241,11 @@ Result<int, string> tflite_image_into(*uint8 rgba, int w, int h, *TfliteImageFor
         if (ok && t.dim(k) != dims[k]) ok = false;
     }
     if (!ok) {
-        String_clear(&_tflite_err);
-        String_appendf(&_tflite_err, "tflite_image_into: tensor '%s' of shape ", (string)t.name.data);
-        tflite_shape_text(t.shape.data, t.shape.size, &_tflite_err);
-        String_appendf(&_tflite_err, " cannot hold item %d of a %dx%d image (%s)", index, w, h, f.nchw ? "NCHW" : "NHWC");
-        return Err<int, string>(_tflite_err.data);
+        *String err = _tflite_err();
+        String_appendf(err, "tflite_image_into: tensor '%s' of shape ", (string)t.name.data);
+        tflite_shape_text(t.shape.data, t.shape.size, err);
+        String_appendf(err, " cannot hold item %d of a %dx%d image (%s)", index, w, h, f.nchw ? "NCHW" : "NHWC");
+        return Err<int, string>(err.data);
     }
     float[3] mul;
     float[3] add;

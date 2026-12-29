@@ -90,16 +90,16 @@ Result<TfliteInterpreter, string> tflite_interpreter(*TfliteModel model, *Tflite
     if (d != TFLITE_CPU && d != TFLITE_XNNPACK && d != TFLITE_GPU && d != TFLITE_COREML) {
         return Err<TfliteInterpreter, string>(_tflite_fail("tflite: unknown delegate"));
     }
-    String_clear(&_tflite_log);
+    _tflite_log_clear();
     if (d != TFLITE_CPU) {
         String why;
         defer String_free(&why);
         *TfLiteDelegate x = _tflite_make_delegate(&o, d, &it, &why);
         if (x == null) {
             if (!o.fallback) {
-                String_clear(&_tflite_err);
-                String_appendf(&_tflite_err, "tflite: no %s delegate: %s", tflite_delegate_name(d), (string)why.data);
-                return Err<TfliteInterpreter, string>(_tflite_err.data);
+                *String err = _tflite_err();
+                String_appendf(err, "tflite: no %s delegate: %s", tflite_delegate_name(d), (string)why.data);
+                return Err<TfliteInterpreter, string>(err.data);
             }
             d = TFLITE_CPU;
         } else {
@@ -111,7 +111,7 @@ Result<TfliteInterpreter, string> tflite_interpreter(*TfliteModel model, *Tflite
     if (it.handle == null && it._delegate != null && o.fallback) {
         _tflite_free_delegate(&it);
         it.delegate = TFLITE_CPU;
-        String_clear(&_tflite_log);
+        _tflite_log_clear();
         it.handle = _tflite_create(model.handle, &o, null);
     }
     if (it.handle == null) {
@@ -211,10 +211,10 @@ int TfliteInterpreter_output_index(*TfliteInterpreter self, string name) {
 }
 
 string _tflite_bad_index(*TfliteInterpreter self, int i) {
-    String_clear(&_tflite_err);
-    if (self.handle == null) String_append(&_tflite_err, "tflite: the interpreter is released");
-    else String_appendf(&_tflite_err, "tflite: no input %d (the model has %d)", i, self.inputs.size);
-    return _tflite_err.data;
+    *String err = _tflite_err();
+    if (self.handle == null) String_append(err, "tflite: the interpreter is released");
+    else String_appendf(err, "tflite: no input %d (the model has %d)", i, self.inputs.size);
+    return err.data;
 }
 
 // Whether shape fits the input's signature; else an error naming both.
@@ -227,13 +227,13 @@ string _tflite_check_shape(*TfliteTensor t, *int shape, int rank) {
         }
     }
     if (ok) return null;
-    String_clear(&_tflite_err);
-    String_appendf(&_tflite_err, "tflite: input '%s' cannot have shape ", (string)t.name.data);
-    if (rank >= 0 && (rank == 0 || shape != null)) tflite_shape_text(shape, rank, &_tflite_err);
-    else String_append(&_tflite_err, "(none)");
-    String_append(&_tflite_err, ", the model wants ");
-    tflite_shape_text(t.signature.data, t.signature.size, &_tflite_err);
-    return _tflite_err.data;
+    *String err = _tflite_err();
+    String_appendf(err, "tflite: input '%s' cannot have shape ", (string)t.name.data);
+    if (rank >= 0 && (rank == 0 || shape != null)) tflite_shape_text(shape, rank, err);
+    else String_append(err, "(none)");
+    String_append(err, ", the model wants ");
+    tflite_shape_text(t.signature.data, t.signature.size, err);
+    return err.data;
 }
 
 // Resizes input i to shape (rank dimensions), which must keep the model's fixed
@@ -245,7 +245,7 @@ Result<int, string> TfliteInterpreter_resize_input(*TfliteInterpreter self, int 
     *TfliteTensor t = &self.inputs.data[i];
     string e = _tflite_check_shape(t, shape, rank);
     if (e != null) return Err<int, string>(e);
-    String_clear(&_tflite_log);
+    _tflite_log_clear();
     int one = 0;
     *int dims = shape;
     if (dims == null) dims = &one;
@@ -273,10 +273,10 @@ Result<int, string> TfliteInterpreter_set_input(*TfliteInterpreter self, int i, 
     if (self.handle == null || i < 0 || i >= self.inputs.size) return Err<int, string>(_tflite_bad_index(self, i));
     *TfliteTensor t = &self.inputs.data[i];
     if (type != t.type) {
-        String_clear(&_tflite_err);
-        String_appendf(&_tflite_err, "tflite: input '%s' is %s, the model wants %s", (string)t.name.data,
+        *String err = _tflite_err();
+        String_appendf(err, "tflite: input '%s' is %s, the model wants %s", (string)t.name.data,
             tflite_type_name(type), tflite_type_name(t.type));
-        return Err<int, string>(_tflite_err.data);
+        return Err<int, string>(err.data);
     }
     string e = _tflite_check_shape(t, shape, rank);
     if (e != null) return Err<int, string>(e);
@@ -285,7 +285,7 @@ Result<int, string> TfliteInterpreter_set_input(*TfliteInterpreter self, int i, 
         t = &self.inputs.data[i];
     }
     if (data == null) return Err<int, string>(_tflite_fail("tflite: no input data"));
-    String_clear(&_tflite_log);
+    _tflite_log_clear();
     if ((int)TfLiteTensorCopyFromBuffer(t.handle, data, t.bytes) != 0) return Err<int, string>(_tflite_fail("tflite: cannot copy the input"));
     return Ok<int, string>(0);
 }
@@ -330,14 +330,14 @@ Result<int, string> TfliteInterpreter_set_float(*TfliteInterpreter self, int i, 
     if (type == TFLITE_FLOAT32) return self.set_input(i, type, (*void)data, shape, rank);
     bool quant = type == TFLITE_INT8 || type == TFLITE_UINT8 || type == TFLITE_INT16;
     if (type != TFLITE_FLOAT16 && !quant) {
-        String_clear(&_tflite_err);
-        String_appendf(&_tflite_err, "tflite: input '%s' is %s, which floats cannot fill", (string)t.name.data, tflite_type_name(type));
-        return Err<int, string>(_tflite_err.data);
+        *String err = _tflite_err();
+        String_appendf(err, "tflite: input '%s' is %s, which floats cannot fill", (string)t.name.data, tflite_type_name(type));
+        return Err<int, string>(err.data);
     }
     if (quant && t.scale == 0.0) {
-        String_clear(&_tflite_err);
-        String_appendf(&_tflite_err, "tflite: input '%s' is %s without quantization parameters", (string)t.name.data, tflite_type_name(type));
-        return Err<int, string>(_tflite_err.data);
+        *String err = _tflite_err();
+        String_appendf(err, "tflite: input '%s' is %s without quantization parameters", (string)t.name.data, tflite_type_name(type));
+        return Err<int, string>(err.data);
     }
     string e = _tflite_check_shape(t, shape, rank);
     if (e != null) return Err<int, string>(e);
@@ -362,7 +362,7 @@ Result<int, string> TfliteInterpreter_set_float(*TfliteInterpreter self, int i, 
 // Runs the model on the inputs as they are set.
 Result<int, string> TfliteInterpreter_invoke(*TfliteInterpreter self) {
     if (self.handle == null) return Err<int, string>(_tflite_fail("tflite: the interpreter is released"));
-    String_clear(&_tflite_log);
+    _tflite_log_clear();
     if ((int)TfLiteInterpreterInvoke(self.handle) != 0) {
         // a tensor sized while running may have moved before the failure
         _tflite_refresh(self, false, true);

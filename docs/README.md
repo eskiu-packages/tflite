@@ -80,14 +80,14 @@ with Bazel for each platform.
 On macOS and Linux there is nothing to install. The package's `eskiu.toml` names that
 release (TensorFlow 2.21.0, 55 MB): the first build that links it (`eskiuc build`, `run`,
 `test`) downloads it once, checks its SHA-256 and keeps it in `~/.eskiu/native`, and every
-build links against this platform's directory of it with no `-L`. In an Eskiu package
-(Eskiu 0.15.1 or newer, for gpu 0.7.1):
+build links against this platform's directory of it with no `-L`. The package needs
+Eskiu 0.15.1 or newer.
 
 On Windows, and to put the libraries somewhere else, [`tools/get_tflite.sh`](../tools/get_tflite.sh)
 downloads the same release, checks it, and copies this platform's files into `DIR/lib`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/eskiu-packages/tflite/v0.1.0/tools/get_tflite.sh | sh -s -- ~/tflite
+curl -fsSL https://raw.githubusercontent.com/eskiu-packages/tflite/main/tools/get_tflite.sh | sh -s -- ~/tflite
 export TFL=~/tflite
 ```
 

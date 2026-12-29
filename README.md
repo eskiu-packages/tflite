@@ -26,8 +26,9 @@
 
 `tflite` is an Eskiu package for running TensorFlow Lite (LiteRT) models. It calls
 `libtensorflowlite_c` through its C API, so a `.tflite` model converted from TensorFlow,
-Keras, JAX or PyTorch runs on the CPU everywhere, with XNNPACK, and on the GPU through the
-Metal delegate (macOS) or the OpenCL/OpenGL delegate (Linux).
+Keras, JAX or PyTorch runs on the CPU of macOS, Linux and Windows, with XNNPACK, and on the GPU
+through the Metal delegate (macOS) or the OpenCL/OpenGL delegate (Linux). Phones and the web are
+not supported.
 
 - **Models and interpreters.** Load a model from a file or from bytes, with a thread count
   and a delegate.
@@ -78,13 +79,13 @@ buffer can go at once.
 ## Documentation
 
 - [Inference](docs/inference.md): models and interpreters, introspection, inputs, outputs,
+  options, delegates and errors
 - [Images](docs/images.md): cropping, resizing and writing pixels into an input
 - [Examples](docs/examples.md): image classification and face anti-spoofing, compared with Python
 - [API reference](docs/api.md): every public function and type
 - [Platforms](docs/README.md#platforms)
 - [Modules](docs/README.md#modules)
 - [Contributing](docs/README.md#contributing)
-- [API reference](docs/api.md): every public function and type
 
 ## Install
 

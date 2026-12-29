@@ -20,12 +20,15 @@ import <io>;
 import <mem>;
 import <string>;
 import <list>;
+import <atomic>;
 import <result>;
 import <libc>;
+import <fs>;
 import <tflite/raw>;
 
 #ifdef _WIN32
-extern *void LoadLibraryA(string name);
+extern *void LoadLibraryW(*uint16 name);
+extern int MultiByteToWideChar(uint32 code_page, uint32 flags, string s, int n, *uint16 out, int out_n);
 extern *void GetProcAddress(*void lib, string name);
 #else
 #ifdef __linux__
@@ -133,8 +136,30 @@ struct TfliteInterpreter {
     List<TfliteTensor> outputs;
 }
 
-String _tflite_err;
+// Error texts: each error takes the next of these, so an error on one thread leaves the text
+// of another thread's alone. A text lasts until 16 more errors.
+String[16] _tflite_errs;
+int _tflite_err_next;
+
+*String _tflite_err() {
+    *String s = &_tflite_errs[atomic_fetch_add(&_tflite_err_next, 1) & 15];
+    String_clear(s);
+    return s;
+}
+// What TensorFlow Lite reported in the current call. Interpreters running on several threads
+// share it: the lock keeps it whole, and a message may end in another one's error.
 String _tflite_log;
+int _tflite_log_busy;
+
+void _tflite_log_lock() {
+    while (!atomic_cas(&_tflite_log_busy, 0, 1)) {}
+}
+
+void _tflite_log_clear() {
+    _tflite_log_lock();
+    String_clear(&_tflite_log);
+    atomic_store(&_tflite_log_busy, 0);
+}
 
 // TensorFlow Lite's error reporter: collects the messages of the current call.
 // TensorFlow Lite calls it through the C-ABI thunk of (*void)_tflite_report, which
@@ -149,19 +174,23 @@ void _tflite_report(*void user, string format, va_list args) {
         buf[n] = (char)0;
     }
     if (n == 0) return;
+    _tflite_log_lock();
     if (_tflite_log.len > 0) String_append(&_tflite_log, "; ");
     String_append(&_tflite_log, (string)&buf[0]);
+    atomic_store(&_tflite_log_busy, 0);
 }
 
 string _tflite_fail(string what) {
-    String_clear(&_tflite_err);
-    String_append(&_tflite_err, what);
+    *String err = _tflite_err();
+    String_append(err, what);
+    _tflite_log_lock();
     if (_tflite_log.len > 0) {
-        String_append(&_tflite_err, ": ");
-        String_append(&_tflite_err, _tflite_log.data);
+        String_append(err, ": ");
+        String_append(err, _tflite_log.data);
     }
     String_clear(&_tflite_log);
-    return _tflite_err.data;
+    atomic_store(&_tflite_log_busy, 0);
+    return err.data;
 }
 
 // The TensorFlow Lite version of the loaded library, such as "2.21.0".
@@ -314,7 +343,17 @@ void _tflite_blob_drop(*_TfliteBlob b) {
 
 // Loads a .tflite file.
 Result<TfliteModel, string> tflite_model(string path) {
-    String_clear(&_tflite_log);
+    _tflite_log_clear();
+#ifdef _WIN32
+    // TensorFlow Lite opens the path in the system's code page, where many UTF-8 names do
+    // not exist: read the file here.
+    int64 len = 0;
+    *uint8 data = (*uint8)fs_read_all(path, &len);
+    if (data != null) {
+        defer free(data);
+        return tflite_model_bytes(data, (uint64)len);
+    }
+#endif
     *TfLiteModel m = TfLiteModelCreateFromFileWithErrorReporter(path, (*void)_tflite_report, null);
     if (m == null) {
         String what;
@@ -333,7 +372,7 @@ Result<TfliteModel, string> tflite_model_bytes(*uint8 data, uint64 len) {
     b.refs = 1;
     b.data = alloc<uint8>((int64)len);
     memcpy(b.data, data, (int64)len);
-    String_clear(&_tflite_log);
+    _tflite_log_clear();
     *TfLiteModel m = TfLiteModelCreateWithErrorReporter((*void)b.data, len, (*void)_tflite_report, null);
     if (m == null) {
         _tflite_blob_drop(b);
@@ -421,7 +460,11 @@ string _tflite_delegate_delete_name(int d) {
 
 #ifdef _WIN32
 *void _tflite_dlopen(string path) {
-    return LoadLibraryA(path);
+    int n = MultiByteToWideChar(65001, 0, path, -1, null, 0);
+    *uint16 wide = alloc<uint16>(n + 1);
+    defer free(wide);
+    MultiByteToWideChar(65001, 0, path, -1, wide, n);
+    return LoadLibraryW(wide);
 }
 
 *void _tflite_dlsym(*void lib, string name) {
